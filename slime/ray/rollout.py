@@ -27,7 +27,10 @@ from slime.utils.seqlen_balancing import get_seqlen_balanced_partitions
 from slime.utils.types import Sample
 
 from ..utils.metric_utils import has_repetition
+from ..utils.timer import Timer, timer
 from .utils import NOSET_VISIBLE_DEVICES_ENV_VARS_LIST, Lock
+
+perf_logger = logging.getLogger("slime.perf")
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
@@ -492,9 +495,13 @@ class RolloutManager:
         self._save_debug_rollout_data(data, rollout_id=rollout_id, evaluation=False)
         _log_rollout_data(rollout_id, self.args, data, metrics, time.time() - start_time)
         if self.args.debug_rollout_only:
-            # if debug rollout only, we don't convert samples to train data and directly return
+            perf_logger.info(f"rollout perf {rollout_id}: {Timer().log_dict()}")
+            Timer().reset()
             return
-        data = self._convert_samples_to_train_data(data)
+        with timer("rollout_postprocess"):
+            data = self._convert_samples_to_train_data(data)
+        logger.info(f"rollout perf {rollout_id}: {Timer().log_dict()}")
+        Timer().reset()
         return self._split_train_data_by_dp(data, self.train_parallel_config["dp_size"])
 
     def eval(self, rollout_id):
@@ -587,7 +594,8 @@ class RolloutManager:
                 )
             metrics = None
         else:
-            data = call_rollout_fn(self.generate_rollout, self.args, rollout_id, self.data_source, evaluation=False)
+            with timer("rollout_inference_reward"):
+                data = call_rollout_fn(self.generate_rollout, self.args, rollout_id, self.data_source, evaluation=False)
             metrics = data.metrics
             data = data.samples
             # flatten the data if it is a list of lists

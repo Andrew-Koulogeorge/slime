@@ -8,6 +8,7 @@ from slime.utils.metric_utils import compute_rollout_step
 from slime.utils.timer import Timer
 
 logger = logging.getLogger(__name__)
+perf_logger = logging.getLogger("slime.perf")
 
 
 def log_perf_data_raw(
@@ -41,7 +42,7 @@ def log_perf_data_raw(
             log_dict["perf/step_time"] = total_time
             log_dict["perf/wait_time_ratio"] = log_dict["perf/train_wait_time"] / total_time
 
-    logger.info(f"perf {rollout_id}: {log_dict}")
+    perf_logger.info(f"perf {rollout_id}: {log_dict}")
 
     step = compute_rollout_step(args, rollout_id)
     log_dict["rollout/step"] = step
