@@ -27,15 +27,15 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
 source "${SCRIPT_DIR}/models/glm4-9B.sh"
 
 CKPT_ARGS=(
-   --hf-checkpoint /data/user_data/akouloge/slime/GLMfp8/              # rollout = fp8 (loaded once)
-   --ref-load /data/user_data/akouloge/slime/GLM-Z1-9B-0414_torch_dist # train = fp16
-   --load /data/user_data/akouloge/slime/GLM-Z1-9B-0414_slime/
-   --save /data/user_data/akouloge/slime/GLM-Z1-9B-0414_slime/
+   --hf-checkpoint /data/user_data/akouloge/GLMfp8              # rollout = fp8 (loaded once)
+   --ref-load /data/user_data/akouloge/GLM-Z1-9B-0414_torch_dist # train = fp16
+   --load /data/user_data/akouloge/GLM-Z1-9B-0414
+   --save /data/user_data/akouloge/GLM-Z1-9B-0414
    --save-interval 20
 )
 
 ROLLOUT_ARGS=(
-   --prompt-data /data/user_data/akouloge/slime/dapo-math-17k/dapo-math-17k.jsonl
+   --prompt-data /data/user_data/akouloge/dapo-math-17k/dapo-math-17k.jsonl
    --input-key prompt
    --label-key label
    --apply-chat-template
@@ -59,7 +59,7 @@ ROLLOUT_ARGS=(
 
 EVAL_ARGS=(
    --eval-interval 20
-   --eval-prompt-data aime /data/user_data/akouloge/slime/aime-2024/aime-2024.jsonl
+   --eval-prompt-data aime /data/user_data/akouloge/aime-2024/aime-2024.jsonl
    --n-samples-per-eval-prompt 16
    --eval-max-response-len 16384
    --eval-top-p 1
