@@ -1,14 +1,14 @@
 #!/bin/bash
 
-# for rerun the task
-pkill -9 sglang
-sleep 3
-ray stop --force
-pkill -9 ray
-pkill -9 python
-sleep 3
-pkill -9 ray
-pkill -9 python
+## for rerun the task
+#pkill -9 sglang
+#sleep 3
+#ray stop --force
+#pkill -9 ray
+#pkill -9 python
+#sleep 3
+#pkill -9 ray
+#pkill -9 python
 
 set -ex
 
@@ -76,6 +76,10 @@ PERF_ARGS=(
    # --micro-batch-size 1
    --use-dynamic-batch-size
    --max-tokens-per-gpu 3072
+
+   # FP8 args
+   --fp8-format e4m3
+   --fp8-recipe blockwise
 )
 
 GRPO_ARGS=(
@@ -128,7 +132,8 @@ RUNTIME_ENV_JSON="{
   \"env_vars\": {
     \"PYTHONPATH\": \"/root/Megatron-LM/\",
     \"CUDA_DEVICE_MAX_CONNECTIONS\": \"1\",
-    \"NCCL_NVLS_ENABLE\": \"${HAS_NVLINK}\"
+    \"NCCL_NVLS_ENABLE\": \"${HAS_NVLINK}\",
+    \"NVTE_FP8_BLOCK_SCALING_FP32_SCALES\": \"1\"
   }
 }"
 
