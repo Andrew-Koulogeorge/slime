@@ -4,6 +4,8 @@ from pathlib import Path
 
 import modal
 
+WANDB_API_KEY_FILE = Path.home() / ".wandb_api_key"
+
 app = modal.App()
 
 model_vol = modal.Volume.from_name("slime-models", create_if_missing=True)
@@ -16,12 +18,16 @@ image = (
     .apt_install("openssh-server")
     .run_commands("mkdir /run/sshd")
     .add_local_file("/Users/saileshwarkarthik/.ssh/id_rsa.pub", "/root/.ssh/authorized_keys", copy=True)
-    .add_local_dir(LOCAL_SLIME_DIR, remote_path="/root/slime")
+    .add_local_file(str(WANDB_API_KEY_FILE), "/root/.wandb_api_key", copy=True)
+    .add_local_file(
+        LOCAL_SLIME_DIR / "scripts/low_precision/run-qwen2.5-0.5b-fp8.sh",
+        "/root/slime/scripts/low_precision/run-qwen2.5-0.5b-fp8.sh",
+    )
 )
 
 @app.function(
     image=image, 
-    gpu="H100:2", 
+    gpu="H100:1", 
     timeout=7200, 
     volumes={
         "/root/models": model_vol,
@@ -29,6 +35,9 @@ image = (
     },
 )
 def run_slime():
+    import os
+    with open("/root/.wandb_api_key") as f:
+        os.environ["WANDB_KEY"] = f.read().strip()
     subprocess.Popen(["/usr/sbin/sshd", "-D", "-e"])
     with modal.forward(port=22, unencrypted=True) as tunnel:
         hostname, port = tunnel.tcp_socket
