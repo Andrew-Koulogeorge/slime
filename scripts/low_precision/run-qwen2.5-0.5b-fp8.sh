@@ -22,6 +22,7 @@ CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen2.5-0.5B-Instruct-FP8/
    --ref-load /root/models/Qwen2.5-0.5B_torch_dist/
    --save /root/models/output/Qwen2.5-0.5B-Instruct-FP8
+   --save-interval 20
 )
 
 ROLLOUT_ARGS=(
@@ -86,13 +87,14 @@ WANDB_ARGS=(
 #    --wandb-team glm-zero
    --wandb-project rl_slime
    --wandb-key ${WANDB_KEY}
-   --wandb-group qwen2.5-0.5B-gsm8k-fp8train
+   --wandb-group qwen2.5-0.5B-gsm8k-fp8train-cpuoffloading
    --wandb-dir /root/data/wandb
 )
 
 SGLANG_ARGS=(
    --rollout-num-gpus-per-engine 1
    --sglang-mem-fraction-static 0.7
+   --sglang-cuda-graph-max-bs 32
 
    --sglang-enable-deterministic-inference
    --sglang-attention-backend flashinfer
@@ -113,6 +115,7 @@ MISC_ARGS=(
    # fp8 training
    --fp8-format e4m3
    --fp8-recipe blockwise
+   --fp8-param-gather
 )
 
 # launch the master node of ray in container
