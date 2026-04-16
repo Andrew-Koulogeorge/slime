@@ -100,6 +100,7 @@ SGLANG_ARGS=(
    --sglang-attention-backend flashinfer
 
    --deterministic-mode
+   --quantization fp8
 )
 
 MISC_ARGS=(
