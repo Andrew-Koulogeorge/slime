@@ -27,7 +27,7 @@ image = (
 
 @app.function(
     image=image, 
-    gpu="H100:1", 
+    gpu="H100:2", 
     timeout=7200, 
     volumes={
         "/root/models": model_vol,
