@@ -513,7 +513,7 @@ class MegatronTrainRayActor(TrainRayActor):
                     logger.info(f"Updating ref model at rollout_id {rollout_id}")
                 self.weights_backuper.backup("ref")
 
-        log_perf_data(rollout_id, self.args)
+        return log_perf_data(rollout_id, self.args)
 
     @timer
     def save_model(self, rollout_id: int, force_sync: bool = False) -> None:
@@ -649,3 +649,8 @@ class MegatronTrainRayActor(TrainRayActor):
             rank=0 if self.role == "actor" else 1,
             group_name=group_name,
         )
+
+    def dispose(self):
+        if is_megatron_main_rank():
+            from slime.utils import logging_utils
+            logging_utils.finish_tracking(self.args)

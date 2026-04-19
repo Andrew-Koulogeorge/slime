@@ -3,7 +3,6 @@ from argparse import Namespace
 from collections.abc import Callable
 from copy import deepcopy
 
-from slime.utils import logging_utils
 from slime.utils.metric_utils import compute_rollout_step
 from slime.utils.timer import Timer
 
@@ -13,13 +12,13 @@ perf_logger = logging.getLogger("slime.perf")
 
 def log_perf_data_raw(
     rollout_id: int, args: Namespace, is_primary_rank: bool, compute_total_fwd_flops: Callable
-) -> None:
+) -> dict | None:
     timer_instance = Timer()
     log_dict_raw = deepcopy(timer_instance.log_dict())
     timer_instance.reset()
 
     if not is_primary_rank:
-        return
+        return None
 
     log_dict = {f"perf/{key}_time": val for key, val in log_dict_raw.items()}
 
@@ -46,4 +45,4 @@ def log_perf_data_raw(
 
     step = compute_rollout_step(args, rollout_id)
     log_dict["rollout/step"] = step
-    logging_utils.log(args, log_dict, step_key="rollout/step")
+    return log_dict

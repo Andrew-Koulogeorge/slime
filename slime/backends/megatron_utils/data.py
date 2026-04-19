@@ -595,8 +595,8 @@ def log_passrate(rollout_id: int, args: Namespace, rollout_data: RolloutBatch) -
         gather_log_data("passrate", args, rollout_id, log_dict)
 
 
-def log_perf_data(rollout_id: int, args: Namespace) -> None:
-    train_metric_utils.log_perf_data_raw(
+def log_perf_data(rollout_id: int, args: Namespace) -> dict | None:
+    return train_metric_utils.log_perf_data_raw(
         rollout_id=rollout_id,
         args=args,
         is_primary_rank=(

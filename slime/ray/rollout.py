@@ -382,7 +382,9 @@ class RolloutManager:
             init_http_client(args)
             self.servers = start_rollout_servers(args, pg)
 
-        init_tracking(args, primary=False)
+        router_addr = self._get_metrics_router_addr()
+        init_tracking(args, primary=False, router_addr=router_addr)
+
         self.rollout_engine_lock = Lock.options(num_cpus=1, num_gpus=0).remote()
         self.rollout_id = -1
 
@@ -436,7 +438,6 @@ class RolloutManager:
     def dispose(self):
         for monitor in self._health_monitors:
             monitor.stop()
-        logging_utils.finish_tracking(self.args)
 
     @property
     def server(self) -> RolloutServer | None:
@@ -486,17 +487,22 @@ class RolloutManager:
         if self.args.ci_test and self.args.use_fault_tolerance and rollout_id >= 2:
             self._try_ci_fault_injection()
         data, metrics = self._get_rollout_data(rollout_id=rollout_id)
+        phase_metrics = {
+            f"perf/phase/{phase}_sec": elapsed for phase, elapsed in Timer().log_dict().items() if phase != "train_loop"
+        }
+        metrics = {**(metrics or {}), **phase_metrics}
         self._save_debug_rollout_data(data, rollout_id=rollout_id, evaluation=False)
-        _log_rollout_data(rollout_id, self.args, data, metrics, time.time() - start_time)
+        rollout_log = _log_rollout_data(rollout_id, self.args, data, metrics, time.time() - start_time)
+        logger.info(f"[SLIME DEBUG] generate() returning rollout_log type={type(rollout_log)} keys={list(rollout_log.keys()) if isinstance(rollout_log, dict) else rollout_log}")
         if self.args.debug_rollout_only:
             perf_logger.info(f"rollout perf {rollout_id}: {Timer().log_dict()}")
             Timer().reset()
-            return
+            return None, rollout_log
         with timer("rollout_postprocess"):
             data = self._convert_samples_to_train_data(data)
         logger.info(f"rollout perf {rollout_id}: {Timer().log_dict()}")
         Timer().reset()
-        return self._split_train_data_by_dp(data, self.train_parallel_config["dp_size"])
+        return self._split_train_data_by_dp(data, self.train_parallel_config["dp_size"]), rollout_log
 
     def eval(self, rollout_id):
         if self.args.debug_train_only:
@@ -507,7 +513,7 @@ class RolloutManager:
         result = call_rollout_fn(self.eval_generate_rollout, self.args, rollout_id, self.data_source, evaluation=True)
         data = result.data
         self._save_debug_rollout_data(data, rollout_id=rollout_id, evaluation=True)
-        _log_eval_rollout_data(rollout_id, self.args, data, result.metrics)
+        return _log_eval_rollout_data(rollout_id, self.args, data, result.metrics)
 
     def save(self, rollout_id):
         self.data_source.save(rollout_id)
@@ -1160,6 +1166,7 @@ def _log_eval_rollout_data(rollout_id, args, data, extra_metrics: dict[str, Any]
     for key in data.keys():
         rewards = data[key]["rewards"]
         log_dict[f"eval/{key}"] = sum(rewards) / len(rewards)
+        log_dict[f"downstream/{key}/score"] = log_dict[f"eval/{key}"]
         if (samples := data[key].get("samples")) is not None:
             log_dict |= dict_add_prefix(compute_metrics_from_samples(args, samples), f"eval/{key}/")
         if "truncated" in data[key]:
@@ -1178,7 +1185,6 @@ def _log_eval_rollout_data(rollout_id, args, data, extra_metrics: dict[str, Any]
 
     step = compute_rollout_step(args, rollout_id)
     log_dict["eval/step"] = step
-    logging_utils.log(args, log_dict, step_key="eval/step")
 
     return log_dict
 
@@ -1195,17 +1201,21 @@ def _log_rollout_data(rollout_id, args, samples, rollout_extra_metrics, rollout_
     log_dict = {**(rollout_extra_metrics or {})}
     log_dict |= dict_add_prefix(compute_metrics_from_samples(args, samples), "rollout/")
     log_dict |= dict_add_prefix(compute_perf_metrics_from_samples(args, samples, rollout_time), "perf/")
+    if "perf/rollout_time" in log_dict:
+        log_dict["perf/e2e_latency_sec"] = log_dict["perf/rollout_time"]
     logger.info(f"perf {rollout_id}: {log_dict}")
     step = compute_rollout_step(args, rollout_id)
     log_dict["rollout/step"] = step
-    logging_utils.log(args, log_dict, step_key="rollout/step")
+    return log_dict
 
 
 def compute_metrics_from_samples(args, samples):
     response_lengths = [sample.effective_response_length for sample in samples]
+    rewards = [sample.get_reward_value(args) for sample in samples]
 
     log_dict = {}
     log_dict |= dict_add_prefix(compute_statistics(response_lengths), "response_len/")
+    log_dict |= dict_add_prefix(compute_statistics(rewards), "reward/")
     log_dict |= _compute_zero_std_metrics(args, samples)
     log_dict |= _compute_reward_cat_metrics(args, samples)
     log_dict["repetition_frac"] = np.mean([int(has_repetition(s.response)) for s in samples]).item()
@@ -1215,9 +1225,13 @@ def compute_metrics_from_samples(args, samples):
 
 def compute_perf_metrics_from_samples(args, samples, rollout_time):
     non_generation_time = [sample.non_generation_time for sample in samples]
+    response_lengths = [sample.response_length for sample in samples]
+    effective_response_lengths = [sample.effective_response_length for sample in samples]
 
     log_dict = {}
     log_dict["rollout_time"] = rollout_time
+    log_dict["rollout_tokens_per_sec"] = sum(response_lengths) / rollout_time
+    log_dict["effective_rollout_tokens_per_sec"] = sum(effective_response_lengths) / rollout_time
     if max(non_generation_time) > 0:
         log_dict |= dict_add_prefix(compute_statistics(non_generation_time), "non_generation_time/")
 
@@ -1240,8 +1254,8 @@ def compute_perf_metrics_from_samples(args, samples, rollout_time):
             rollout_time - mean_non_generation_time
         )
 
-    token_perf([sample.response_length for sample in samples], non_generation_time, key="")
-    token_perf([sample.effective_response_length for sample in samples], non_generation_time, key="effective_")
+    token_perf(response_lengths, non_generation_time, key="")
+    token_perf(effective_response_lengths, non_generation_time, key="effective_")
 
     return log_dict
 
