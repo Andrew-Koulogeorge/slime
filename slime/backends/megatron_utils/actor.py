@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 
 class MegatronTrainRayActor(TrainRayActor):
-    @with_defer(lambda: Timer().start("train_wait"))
+    @with_defer(lambda: Timer().start("train_wait")) ## timer for train_wait_time
     def init(
         self,
         args: Namespace,
@@ -350,7 +350,7 @@ class MegatronTrainRayActor(TrainRayActor):
         store_prefix: str = "",
     ) -> dict[str, list[torch.Tensor]]:
 
-        with timer(f"{store_prefix}log_probs"):
+        with timer(f"{store_prefix}log_probs"): # timer for log_probs_time and ref_log_probs_time
             return forward_only(
                 get_log_probs_and_entropy,
                 self.args,
@@ -410,7 +410,7 @@ class MegatronTrainRayActor(TrainRayActor):
         if self.args.use_rollout_routing_replay:
             self.fill_routing_replay(data_iterator, num_microbatches, rollout_data)
 
-        with inverse_timer("train_wait"), timer("train"):
+        with inverse_timer("train_wait"), timer("train"): # end timer for train_wait_time
             if self.args.compute_advantages_and_returns:
                 if "ref" in self.weights_backuper.backup_tags:
                     if self.args.use_routing_replay:
@@ -482,7 +482,7 @@ class MegatronTrainRayActor(TrainRayActor):
             # Train
             if self.args.use_routing_replay:
                 os.environ["ROUTING_REPLAY_STAGE"] = "replay_backward"
-            with timer("actor_train"):
+            with timer("actor_train"): # timer for actor_train_time
                 train(
                     rollout_id,
                     self.model,

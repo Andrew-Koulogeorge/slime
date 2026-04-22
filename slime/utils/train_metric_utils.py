@@ -41,6 +41,16 @@ def log_perf_data_raw(
             log_dict["perf/step_time"] = total_time
             log_dict["perf/wait_time_ratio"] = log_dict["perf/train_wait_time"] / total_time
 
+    _DUPLICATE = {
+        "perf/train_wait_time": "Rollout",
+        "perf/log_probs_time": "Old Log Prob",
+        "perf/ref_log_probs_time": "Reference",
+        "perf/actor_train_time": "Update Actor",
+    }
+    for old_key, new_key in _DUPLICATE.items():
+        if old_key in log_dict:
+            log_dict[new_key] = log_dict[old_key]
+
     perf_logger.info(f"perf {rollout_id}: {log_dict}")
 
     step = compute_rollout_step(args, rollout_id)
